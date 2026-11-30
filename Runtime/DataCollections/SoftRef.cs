@@ -43,6 +43,15 @@ namespace DatastoresDX.Runtime.DataCollections
     [Serializable]
     public class SoftRef<T> : BaseSoftRef where T : UnityEngine.Object
     {
+#if !UNITY_EDITOR
+        // Kept so repeat Gets reuse one load instead of stacking Addressables references.
+        [NonSerialized]
+        private AsyncOperationHandle<UnityEngine.Object> m_handle;
+#endif
+
+        /// <summary>
+        /// Loads the asset on the first call and keeps it until Release, so calling this often is cheap.
+        /// </summary>
         public T Get()
         {
             if (string.IsNullOrEmpty(m_guid))
@@ -58,8 +67,20 @@ namespace DatastoresDX.Runtime.DataCollections
             }
             return AssetDatabase.LoadAssetAtPath<T>(path);
 #else
-            AsyncOperationHandle<UnityEngine.Object> handle = Addressables.LoadAssetAsync<UnityEngine.Object>(GetAddressablePath(m_guid));
-            UnityEngine.Object obj = handle.WaitForCompletion();
+            if (!m_handle.IsValid())
+            {
+                m_handle = Addressables.LoadAssetAsync<UnityEngine.Object>(GetAddressablePath(m_guid));
+                m_handle.WaitForCompletion();
+                if (m_handle.Status != AsyncOperationStatus.Succeeded)
+                {
+                    // A failed load still holds a reference, and keeping it would stop later Gets from retrying.
+                    m_handle.Release();
+                    m_handle = default;
+                    return null;
+                }
+            }
+
+            UnityEngine.Object obj = m_handle.Result;
             if(typeof(Component).IsAssignableFrom(typeof(T)))
             {
                 GameObject gameObject = obj as GameObject;
@@ -68,6 +89,20 @@ namespace DatastoresDX.Runtime.DataCollections
             else
             {
                 return obj as T;
+            }
+#endif
+        }
+
+        /// <summary>
+        /// Lets go of what Get loaded. Handles from GetAsync are separate and their caller releases them.
+        /// </summary>
+        public void Release()
+        {
+#if !UNITY_EDITOR
+            if (m_handle.IsValid())
+            {
+                m_handle.Release();
+                m_handle = default;
             }
 #endif
         }
