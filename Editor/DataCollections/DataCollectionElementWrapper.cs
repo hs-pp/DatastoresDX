@@ -9,7 +9,8 @@ namespace DatastoresDX.Editor.DataCollections
     public class DataCollectionElementWrapper : IDataElement, ILookupTypeOverride
     {
         public Uid Id { get; private set; }
-        public string DisplayName { get; private set; }
+        // Read live so renames show up without rebuilding the wrapper.
+        public string DisplayName => ElementSP.FindPropertyRelative(DataCollectionElement.DisplayName_VarName).stringValue;
         public Type LookupType => ElementSP.managedReferenceValue.GetType();
         public IDataElement RuntimeElement => ElementSP.managedReferenceValue as IDataElement;
 
@@ -33,7 +34,6 @@ namespace DatastoresDX.Editor.DataCollections
             ElementSP = DataCollectionSO.FindProperty(DataCollection.Elements_VarName).GetArrayElementAtIndex(m_index);
             m_treeViewMetaSP = DataCollectionSO.FindProperty(DataCollection.TreeViewMetas_VarName).GetArrayElementAtIndex(m_index);
             Id = Uid.FromSerializedProperty(ElementSP.FindPropertyRelative(DataCollectionElement.Id_VarName));
-            DisplayName = ElementSP.FindPropertyRelative(DataCollectionElement.DisplayName_VarName).stringValue;
             
             m_parentId = Uid.FromSerializedProperty(m_treeViewMetaSP.FindPropertyRelative(TreeViewMeta.ParentId_VarName));
             m_childIds.Clear();

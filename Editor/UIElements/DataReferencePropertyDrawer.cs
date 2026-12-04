@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Text;
+using DatastoresDX.Editor.DataCollections;
 using DatastoresDX.Runtime;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -19,7 +23,8 @@ namespace DatastoresDX.Editor
             {
                 dataType = dataType.GetGenericArguments()[0];
             }
-            return new DataReferenceField(property, new DataReferenceDrawer(property, dataType));
+            bool showPath = fieldInfo.GetCustomAttribute<ShowDataPathAttribute>() != null;
+            return new DataReferenceField(property, new DataReferenceDrawer(property, dataType, showPath));
         }
     }
     
@@ -46,11 +51,15 @@ namespace DatastoresDX.Editor
         private const string NO_ELEMENT_SELECTED_LABEL_TAG = "no-element-selected-label";
         private const string INVALID_ELEMENT_ERROR_LABEL_TAG = "invalid-element-error-label";
         private const string ELEMENT_TREE_NODE_AREA_TAG = "element-tree-node-area";
+        private const string PATH_LABEL_TAG = "path-label";
+        private const string PATH_SEPARATOR = " / ";
 
         private UidElement m_uidElement;
         private Label m_noElementSelectedLabel;
         private Label m_invalidElementErrorLabel;
         private VisualElement m_elementTreeNodeArea;
+        private Label m_pathLabel;
+        private bool m_showPath;
 
         private SerializedProperty m_dataReferenceSP;
         private Type m_dataElementType;
@@ -58,9 +67,10 @@ namespace DatastoresDX.Editor
 
         public Action<Uid> OnValueChanged;
         
-        public DataReferenceDrawer(SerializedProperty dataReferenceSP, Type dataElementType)
+        public DataReferenceDrawer(SerializedProperty dataReferenceSP, Type dataElementType, bool showPath = false)
         {
             m_dataReferenceSP = dataReferenceSP;
+            m_showPath = showPath;
             SetElementType(dataElementType);
             
             CreateLayout();
@@ -89,6 +99,7 @@ namespace DatastoresDX.Editor
             m_noElementSelectedLabel = this.Q<Label>(NO_ELEMENT_SELECTED_LABEL_TAG);
             m_invalidElementErrorLabel = this.Q<Label>(INVALID_ELEMENT_ERROR_LABEL_TAG);
             m_elementTreeNodeArea = this.Q<VisualElement>(ELEMENT_TREE_NODE_AREA_TAG);
+            m_pathLabel = this.Q<Label>(PATH_LABEL_TAG);
             
             this.AddManipulator(new Clickable(() =>
             {
@@ -142,6 +153,7 @@ namespace DatastoresDX.Editor
             m_noElementSelectedLabel.style.display = DisplayStyle.Flex;
             m_invalidElementErrorLabel.style.display = DisplayStyle.None;
             m_elementTreeNodeArea.style.display = DisplayStyle.None;
+            m_pathLabel.style.display = DisplayStyle.None;
         }
 
         private void ShowInvalidElementError(Uid invalidId)
@@ -150,6 +162,7 @@ namespace DatastoresDX.Editor
             m_noElementSelectedLabel.style.display = DisplayStyle.None;
             m_invalidElementErrorLabel.style.display = DisplayStyle.Flex;
             m_elementTreeNodeArea.style.display = DisplayStyle.None;
+            m_pathLabel.style.display = DisplayStyle.None;
         }
 
         private void ShowElement(WorkflowElementKey elementKey)
@@ -168,6 +181,33 @@ namespace DatastoresDX.Editor
             treeNodeDrawer.style.minHeight = 19;
             treeNodeDrawer.SetElement(elementKey);
             m_elementTreeNodeArea.Add(treeNodeDrawer);
+
+            if (m_showPath)
+            {
+                ShowPath(elementKey);
+            }
+        }
+
+        private void ShowPath(WorkflowElementKey elementKey)
+        {
+            AWorkflow workflow = elementKey.GetWorkflow();
+            List<IDataElement> path = workflow.GetElementPath(elementKey.ElementId);
+
+            StringBuilder pathText = new();
+            foreach (IDataElement parent in path)
+            {
+                pathText.Append(parent.DisplayName).Append(PATH_SEPARATOR);
+            }
+            m_pathLabel.text = pathText.ToString();
+            m_pathLabel.tooltip = pathText + elementKey.GetElement().DisplayName;
+            m_pathLabel.style.display = path.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+
+            // Renames and moves don't change this field, so watch the whole collection.
+            m_pathLabel.Unbind();
+            if (workflow is DataCollectionWorkflow collectionWorkflow)
+            {
+                m_pathLabel.TrackSerializedObjectValue(collectionWorkflow.DataCollectionSO, _ => RefreshElement());
+            }
         }
 
         private void OnDragUpdated(DragUpdatedEvent e)

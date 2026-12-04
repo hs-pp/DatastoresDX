@@ -129,6 +129,35 @@ namespace DatastoresDX.Editor
             }
         }
         
+        /// <summary>
+        /// The element's ancestors from the top of the tree down, without the element itself or the root.
+        /// </summary>
+        public List<IDataElement> GetElementPath(Uid elementId)
+        {
+            List<IDataElement> path = new();
+            List<TreeViewNode> treeViewNodes = GetTreeViewNodes();
+            if (treeViewNodes == null)
+            {
+                return path;
+            }
+
+            Dictionary<Uid, TreeViewNode> parents = new();
+            foreach (TreeViewNode node in treeViewNodes)
+            {
+                foreach (Uid childId in node.ChildIds)
+                {
+                    parents[childId] = node;
+                }
+            }
+
+            while (parents.TryGetValue(elementId, out TreeViewNode parent) && !parent.Element.Id.IsInvalid())
+            {
+                path.Insert(0, parent.Element);
+                elementId = parent.Element.Id;
+            }
+            return path;
+        }
+
         public int GetTreeViewId(Uid elementId)
         {
             return m_elementIdToTreeViewId[elementId];
