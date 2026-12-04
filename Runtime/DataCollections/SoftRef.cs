@@ -5,6 +5,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEngine.ResourceManagement.ResourceLocations;
 #endif
 
 namespace DatastoresDX.Runtime.DataCollections
@@ -107,37 +108,50 @@ namespace DatastoresDX.Runtime.DataCollections
 #endif
         }
 
+        /// <summary>
+        /// Always returns a valid handle that the caller releases, even if the ref is empty or the load fails.
+        /// </summary>
         public AsyncOperationHandle<T> GetAsync()
         {
-#if UNITY_EDITOR
-            // In editor we fake it.
-            return Addressables.ResourceManager.CreateCompletedOperation(Get(), null);
-#else
             if (string.IsNullOrEmpty(m_guid))
             {
-                // GOTCHA: AsyncOperationHandle.Task from a default returns a Task that never finishes!! Do we need a better solution?
-                return default;
+                return Addressables.ResourceManager.CreateCompletedOperation<T>(null, $"SoftRef<{typeof(T).Name}>: no asset is set.");
             }
 
-            string address = GetAddressablePath(m_guid);
             if (!typeof(Component).IsAssignableFrom(typeof(T)))
             {
-                return Addressables.LoadAssetAsync<T>(address);
+                return LoadAsync<T>();
             }
 
             // Addressables stores prefabs as GameObjects, so asking for a component type directly finds nothing
             // (InvalidKeyException). Load the GameObject and take the component from it.
             // releaseDependenciesOnFailure: false means the GameObject load is released exactly once, when the returned
             // handle is released, even if the load fails.
-            AsyncOperationHandle<GameObject> gameObjectHandle = Addressables.LoadAssetAsync<GameObject>(address);
+            AsyncOperationHandle<GameObject> gameObjectHandle = LoadAsync<GameObject>();
             AsyncOperationHandle<T> componentHandle = Addressables.ResourceManager.CreateChainOperation<T, GameObject>(
                 gameObjectHandle, GetComponentFromGameObject, releaseDependenciesOnFailure: false);
             gameObjectHandle.Release(); // The chain holds its own reference to the GameObject load.
             return componentHandle;
+        }
+
+        private AsyncOperationHandle<TObject> LoadAsync<TObject>()
+        {
+#if UNITY_EDITOR
+            // Reads the AssetDatabase through SoftRefEditorProvider, so no Addressables build or group entry is needed.
+            string path = AssetDatabase.GUIDToAssetPath(m_guid);
+            if (string.IsNullOrEmpty(path))
+            {
+                return Addressables.ResourceManager.CreateCompletedOperation<TObject>(default, $"SoftRef<{typeof(T).Name}>: no asset with guid {m_guid}.");
+            }
+
+            SoftRefEditorProvider.Register();
+            IResourceLocation location = new ResourceLocationBase(GetAddressablePath(m_guid), path, SoftRefEditorProvider.Id, typeof(TObject));
+            return Addressables.ResourceManager.ProvideResource<TObject>(location);
+#else
+            return Addressables.LoadAssetAsync<TObject>(GetAddressablePath(m_guid));
 #endif
         }
 
-        // Outside the #if so editor compiles check it too.
         private static AsyncOperationHandle<T> GetComponentFromGameObject(AsyncOperationHandle<GameObject> gameObjectHandle)
         {
             if (gameObjectHandle.Status != AsyncOperationStatus.Succeeded || gameObjectHandle.Result == null)
@@ -155,24 +169,5 @@ namespace DatastoresDX.Runtime.DataCollections
 
             return Addressables.ResourceManager.CreateCompletedOperation(component, string.Empty);
         }
-        
-        // DelayedOperation if we ever want to mock slow load times when we call GetAsync().
-        // public class DelayedOperation<T> : AsyncOperationBase<T>
-        // {
-        //     private float m_delaySeconds;
-        //     private T m_result;
-        //
-        //     public void Init(T result, float delay)
-        //     {
-        //         m_delaySeconds = delay;
-        //         m_result = result;
-        //     }
-        //
-        //     protected override async void Execute()
-        //     {
-        //         await UniTask.WaitForSeconds(m_delaySeconds);
-        //         Complete(m_result, true, null);
-        //     }
-        // }
     }
 }
