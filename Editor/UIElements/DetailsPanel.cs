@@ -18,6 +18,7 @@ namespace DatastoresDX.Editor
         private const string OVERVIEW_PANEL_TAG = "overview-panel";
         private const string INSPECTOR_PANEL_TAG = "inspector-panel";
         private const string FADE_ELEMENT_TAG = "fade-element";
+        private const string SETTINGS_BOX_TAG = "settings-box";
         private static readonly Color SELECTED_TAB_COLOR = new Color(0.2196f, 0.2196f, 0.2196f);
         private static readonly Color UNSELECTED_TAB_COLOR = new Color(0.1647f, 0.1647f, 0.1647f);
         private static readonly Color SELECTED_LABEL_COLOR = new Color(0.5234375f, 0.5234375f, 0.5234375f);
@@ -31,7 +32,8 @@ namespace DatastoresDX.Editor
         private VisualElement m_overviewPanelArea;
         private VisualElement m_inspectorPanelArea;
         private VisualElement m_fadeElement;
-        
+        private SettingsBox m_settingsBox;
+
         private DatastoresWindowState m_state;
         private AWorkflow m_workflow;
         
@@ -59,6 +61,7 @@ namespace DatastoresDX.Editor
             m_overviewPanelArea = this.Q<VisualElement>(OVERVIEW_PANEL_TAG);
             m_inspectorPanelArea = this.Q<VisualElement>(INSPECTOR_PANEL_TAG);
             m_fadeElement = this.Q<VisualElement>(FADE_ELEMENT_TAG);
+            m_settingsBox = this.Q<SettingsBox>(SETTINGS_BOX_TAG);
         }
 
         private void SetupCallbacks()
@@ -105,7 +108,10 @@ namespace DatastoresDX.Editor
         {
             m_state = state;
             m_workflow = m_state != null ? DatastoresEditorCore.GetWorkflow(m_state.SelectedWorkflowId) : null;
-            m_fadeElement.style.display = (m_workflow == null) ? DisplayStyle.Flex : DisplayStyle.None;
+            DisplayStyle fadeDisplay = (m_workflow == null) ? DisplayStyle.Flex : DisplayStyle.None;
+            m_fadeElement.style.display = fadeDisplay;
+            m_settingsBox.style.display = fadeDisplay;
+            m_settingsBox.Refresh();
 
             if (m_workflow == null)
             {

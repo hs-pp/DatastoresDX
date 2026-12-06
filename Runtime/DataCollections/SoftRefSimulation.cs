@@ -7,7 +7,7 @@ namespace DatastoresDX.Runtime.DataCollections
 {
     /// <summary>
     /// Editor only settings to test SoftRef.GetAsync with slow loads.
-    /// Kept in EditorPrefs so they stay on this machine. Edit them in Preferences > DatastoresDX.
+    /// Kept in EditorPrefs so they stay on this machine. Edit them in the settings box of the DatastoresDX window.
     /// </summary>
     public static class SoftRefSimulation
     {
